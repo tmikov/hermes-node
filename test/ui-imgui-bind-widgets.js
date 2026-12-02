@@ -173,6 +173,13 @@
 //            accepted again, and stays 0 after a second drag.
 //  COVERAGE  every Widgets function has reached ImGui.
 //
+// A Ctrl+click here is the platform's: SAPP_MODIFIER_CTRL on Linux and
+// SAPP_MODIFIER_SUPER (Cmd) on macOS, through harness.ctrlClickToInput().
+// ImGui's io.ConfigMacOSXBehaviors, on for an Apple build, swaps Ctrl and
+// Super, so on macOS Cmd is what sets io.KeyCtrl, and a press with the
+// physical Ctrl held is turned into a right click, which left FORMATLEN
+// waiting for a left button that never went down.
+//
 // THE MUTATIONS THIS MUST BREAK: the full list, with what each did, is the
 // Mutations table of docs/superpowers/plans/progress-imgui-binding.md
 // (the rows for this file, Task 4 and its review).
@@ -716,17 +723,10 @@ async function main() {
         const from = harness.center(r);
         await harness.dragFromTo(h, draw, from, [Math.floor(r.max[0]) + 60, y]);
       } else {
-        // Ctrl+click turns the drag into a text field (DragScalar,
-        // imgui_widgets.cpp:2792), whose Enter applies the text through
-        // DataTypeApplyFromText.
-        const at = harness.center(r);
-        await harness.moveTo(h, draw, at);
-        harness.inject(h, {type: 'MOUSE_DOWN', button: LEFT, modifiers: 2,
-                           mouseX: at[0], mouseY: at[1]});
-        await harness.until(h, draw, (s) => s.mouseDown[LEFT], 'FORMATLEN down');
-        harness.inject(h, {type: 'MOUSE_UP', button: LEFT, modifiers: 0,
-                           mouseX: at[0], mouseY: at[1]});
-        await harness.until(h, draw, (s) => s.wantTextInput, 'FORMATLEN input');
+        // Ctrl+click (Cmd+click on macOS) turns the drag into a text field
+        // (DragScalar, imgui_widgets.cpp:2792), whose Enter applies the
+        // text through DataTypeApplyFromText.
+        await harness.ctrlClickToInput(h, draw, harness.center(r), 'FORMATLEN');
         harness.inject(h, {type: 'CHAR', charCode: 0x37}); // 7
         await harness.pressKey(h, draw, SAPP_KEYCODE_ENTER, 0, () => v[0] === 7);
       }
@@ -892,15 +892,12 @@ async function main() {
     await settle(draw);
     const at = [Math.floor(r.min[0]) + 8, Math.floor((r.min[1] + r.max[1]) / 2)];
     const state = () => imgui.__test.colorEditState();
-    /** Ctrl+click the hue field, type `text`, Enter; until `done`. */
+    /**
+     * Ctrl+click (Cmd+click on macOS) the hue field, type `text`, Enter;
+     * until `done`.
+     */
     async function typeHue(text, done) {
-      await harness.moveTo(h, draw, at);
-      harness.inject(h, {type: 'MOUSE_DOWN', button: LEFT, modifiers: 2,
-                         mouseX: at[0], mouseY: at[1]});
-      await harness.until(h, draw, (s) => s.mouseDown[LEFT], 'SAVEDHUE down');
-      harness.inject(h, {type: 'MOUSE_UP', button: LEFT, modifiers: 0,
-                         mouseX: at[0], mouseY: at[1]});
-      await harness.until(h, draw, (s) => s.wantTextInput, 'SAVEDHUE input');
+      await harness.ctrlClickToInput(h, draw, at, 'SAVEDHUE');
       for (const ch of text)
         harness.inject(h, {type: 'CHAR', charCode: ch.codePointAt(0)});
       await harness.pressKey(h, draw, SAPP_KEYCODE_ENTER, 0, done);

@@ -380,6 +380,47 @@ async function pressKey(h, drawFn, sappKeyCode, modifiers, done) {
   await until(h, drawFn, done, 'pressKey ' + sappKeyCode);
 }
 
+/**
+ * The Sokol modifier bit ImGui reads as io.KeyCtrl, the platform's Ctrl:
+ * SAPP_MODIFIER_CTRL (0x2) on Linux, SAPP_MODIFIER_SUPER (0x8, Cmd) on
+ * macOS. The addon passes SAPP_MODIFIER_CTRL as ImGuiMod_Ctrl and
+ * SAPP_MODIFIER_SUPER as ImGuiMod_Super (addModifiers, imgui_platform.cpp),
+ * and with io.ConfigMacOSXBehaviors, which ImGui turns on for an Apple build
+ * (imgui.cpp:1782-1786), AddKeyEvent swaps the two (imgui.cpp:1984-1993).
+ * So on macOS Cmd is what sets io.KeyCtrl, and a left press with the
+ * physical Ctrl held becomes a right click (imgui.cpp:2092-2104).
+ * test/ui-imgui-clipboard.js chooses its shortcut modifier by the same
+ * process.platform test.
+ */
+function ctrlModifier() {
+  return process.platform === 'darwin' ? 0x8 : 0x2;
+}
+
+/**
+ * A Ctrl+click (Cmd+click on macOS: ctrlModifier()) at `at`, which turns a
+ * drag or a slider into its text field (DragScalar and SliderScalar test
+ * `clicked && g.IO.KeyCtrl`, imgui_widgets.cpp:2792 and 3407): move there,
+ * press with the modifier until ImGui has the button down (`<label> down`),
+ * release with none until ImGui wants text input (`<label> input`).
+ *
+ * The press is made with a 1 us double-click time, restored afterwards: a
+ * drag also opens its text field on a double click (imgui_widgets.cpp:2787),
+ * and a press near an earlier one on the same spot within ImGui's 0.3 s
+ * would otherwise open it with the modifier ignored, so that sending the
+ * wrong one would pass or fail by frame timing.
+ */
+async function ctrlClickToInput(h, drawFn, [x, y], label) {
+  await moveTo(h, drawFn, [x, y]);
+  const previousDoubleClick = h.imgui.__test.setDoubleClickTime(1e-6);
+  inject(h, {type: 'MOUSE_DOWN', button: 0, modifiers: ctrlModifier(),
+             mouseX: x, mouseY: y});
+  await until(h, drawFn, (s) => s.mouseDown[0], label + ' down');
+  inject(h, {type: 'MOUSE_UP', button: 0, modifiers: 0, mouseX: x,
+             mouseY: y});
+  await until(h, drawFn, (s) => s.wantTextInput, label + ' input');
+  h.imgui.__test.setDoubleClickTime(previousDoubleClick);
+}
+
 /** The class an error code belongs to (Node's split, and the design's). */
 function errorClassOf(code) {
   if (code === 'ERR_INVALID_ARG_TYPE' || code === 'ERR_INVALID_ARG_VALUE')
@@ -490,6 +531,8 @@ module.exports = {
   dragFromTo,
   typeText,
   pressKey,
+  ctrlModifier,
+  ctrlClickToInput,
   expectThrow,
   calls,
   checkGroupCoverage,

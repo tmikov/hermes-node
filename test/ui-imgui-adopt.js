@@ -51,12 +51,17 @@
 // CHECK-NEXT: MOVE ok
 // TRACE: imgui: context created
 //
-// RUN: %with-display 120 sh -c 'HERMES_NODE_UI_TEST_HOOKS=1 %hermes-node-ui %s %t late > %t.late.out 2> %t.late.err'; echo "EXITCODE $?" | %FileCheck --check-prefix=LATE-CODE %s
+// The `late` run traces too, for a line every backend prints: without
+// tracing a healthy Metal run writes nothing to stderr, and FileCheck
+// refuses an empty input ("'-' is empty") whatever it is asked to check.
+// (A healthy GL run is never empty: Sokol prints one `[sapp:warning`.)
+//
+// RUN: %with-display 120 sh -c 'HERMES_NODE_UI_TEST_HOOKS=1 HERMES_NODE_DEBUG_NATIVE=UI %hermes-node-ui %s %t late > %t.late.out 2> %t.late.err'; echo "EXITCODE $?" | %FileCheck --check-prefix=LATE-CODE %s
 // RUN: %FileCheck --implicit-check-not='ADOPT ok' --check-prefix=LATE %s < %t.late.out
-// RUN: %FileCheck --implicit-check-not='[sapp:error' --implicit-check-not='[sokol-' --check-prefix=LATE-TRACE %s < %t.late.err
+// RUN: %FileCheck --implicit-check-not='[sapp:error' --implicit-check-not='[sokol-' --implicit-check-not='imgui: usage error' --check-prefix=LATE-TRACE %s < %t.late.err
 // LATE-CODE: EXITCODE 1
 // LATE: ADOPT refused: app.frameCount is 1
-// LATE-TRACE: {{^}}
+// LATE-TRACE: {{^}}[ui] imgui: context created
 
 'use strict';
 
